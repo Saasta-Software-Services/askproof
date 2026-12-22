@@ -24,7 +24,7 @@ print("same request again:   ", book.redeem("job-101", request.request_id) is no
 
 draw = SecretDraw(rate=0.10)
 print("\npublish today:", draw.commitment)
-print("audit job-101 (keep secret):", draw.selected("job-101"))
+print("audit job-101 (keep secret):", draw.selected("job-101", closure=1))
 
-limit = false_closure_limit(closed=3000, audited_false=9, audit_rate=0.10)
-print(f"\n3,000 closed, 10% audited, 9 found false -> at most {limit:.1%} false (95% confidence)")
+limit = false_closure_limit(closed=3000, audited_false=9, audit_rate=0.10, audits_pending=0)
+print(f"\n3,000 closed, 10% audited, all results in, 9 found false -> at most {limit:.1%} false (95% confidence)")

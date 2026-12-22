@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 import argparse
-import math
 
 import numpy as np
 
-from .bound import LAMBDAS
+from .bound import false_closure_limit
 
 PATTERNS = ("steady", "bursts", "hides")
 
@@ -17,11 +16,8 @@ def run(pattern: str, audit_rate: float, jobs: int = 3000, cities: int = 2000, d
     if pattern not in PATTERNS:
         raise ValueError(f"pattern must be one of {PATTERNS}")
     rng = np.random.default_rng(seed)
-    lam = np.array(LAMBDAS)[:, None]
-    kappa = -np.log(1 - audit_rate + audit_rate * np.exp(-lam / audit_rate))
-    log_term = math.log(len(LAMBDAS) / delta)
     false = np.zeros(cities)
-    caught = np.zeros(cities)
+    caught = np.zeros(cities, dtype=int)
     hiding = np.zeros(cities)
     broken = np.zeros(cities, dtype=bool)
     for t in range(1, jobs + 1):
@@ -36,13 +32,15 @@ def run(pattern: str, audit_rate: float, jobs: int = 3000, cities: int = 2000, d
         false += f
         caught += found
         hiding = np.where(found, 100, np.maximum(hiding - 1, 0))
-        limit = np.minimum(((lam * caught / audit_rate + log_term) / kappa).min(axis=0), t)
-        broken |= limit < false
+        # Call the real function, once for each different count.
+        counts, city = np.unique(caught, return_inverse=True)
+        limit = np.array([false_closure_limit(t, int(c), audit_rate, delta, audits_pending=0) for c in counts])[city]
+        broken |= limit < false / t
     return {
         "pattern": pattern,
         "audit_rate": audit_rate,
         "true_rate": float(false.mean() / jobs),
-        "limit": float(limit.mean() / jobs),
+        "limit": float(limit.mean()),
         "broken": float(broken.mean()),
     }
 

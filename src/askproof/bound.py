@@ -11,6 +11,9 @@ then gives, for all times at once with probability at least 1 - delta,
     sum(F) <= (lam * sum(D*F)/q + log(1/delta)) / kappa.
 
 A small fixed set of lam values is tried and delta is split between them.
+
+An audit without a result yet counts as false. That can only raise sum(D*F), so the
+limit still holds, and it comes down as clean results arrive.
 """
 
 from __future__ import annotations
@@ -27,17 +30,23 @@ def false_closure_limit(
     audit_rate: float,
     delta: float = 0.05,
     lambdas: tuple[float, ...] = LAMBDAS,
+    *,
+    audits_pending: int,
 ) -> float:
     """Highest false-closure rate still consistent with the audits.
 
-    closed         jobs closed so far, audited or not
-    audited_false  audited jobs that turned out to be false
-    audit_rate     chance that each closed job is audited; must stay constant
+    closed          closures so far, audited or not; a job closed twice counts twice
+    audited_false   audited closures that turned out to be false
+    audit_rate      chance that each closure is audited; must stay constant
+    audits_pending  closures picked for audit with no result, including audits that
+                    could not be done; counted as false
     """
     if closed < 1:
         raise ValueError("closed must be at least 1")
     if not 0 <= audited_false <= closed:
         raise ValueError("audited_false must be between 0 and closed")
+    if not 0 <= audits_pending <= closed - audited_false:
+        raise ValueError("audits_pending must be between 0 and closed - audited_false")
     if not 0 < audit_rate <= 1:
         raise ValueError("audit_rate must be in (0, 1]")
     if not 0 < delta < 1:
@@ -49,5 +58,5 @@ def false_closure_limit(
     best = float(closed)
     for lam in lambdas:
         kappa = -math.log(1 - audit_rate + audit_rate * math.exp(-lam / audit_rate))
-        best = min(best, (lam * audited_false / audit_rate + log_term) / kappa)
+        best = min(best, (lam * (audited_false + audits_pending) / audit_rate + log_term) / kappa)
     return best / closed

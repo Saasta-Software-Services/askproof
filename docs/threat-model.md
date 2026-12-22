@@ -10,6 +10,7 @@ We assume the attacker is a field worker or contractor who knows the full method
 | Film a screen or print | Movement and depth in the sweep | Not built |
 | Fake camera or fake GPS | Device checks in the capture app | Not built |
 | Half-done repair, clever framing | Scale request | Not built |
+| Ask again until an easy request comes up | Type drawn once per job, new draw only through a person | Built. The caller must keep `clear` away from workers |
 | Guess which jobs get audited | Secret draw with a public commitment | Built |
 
 ## Not covered

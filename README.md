@@ -13,7 +13,7 @@ Most tools ask "does this photo look fake?" AskProof asks for something that is 
 | Part | What it does |
 | --- | --- |
 | `solve_request_mix` | Picks how often to use each proof request, so the strongest known attack passes as rarely as possible |
-| `RequestBook` | Issues a single-use request with a short code and a time limit |
+| `RequestBook` | Issues a single-use request with a short code and a time limit. Asking again does not change the type |
 | `SecretDraw` | Picks jobs for audit in secret. Anyone can check the draw later |
 | `false_closure_limit` | Turns audit results into a limit such as "at most 7% of closures are false" |
 
@@ -41,7 +41,9 @@ In simulation, yes. Each row is 2,000 simulated cities with 3,000 closed jobs ea
 
 Run `python -m askproof.simulate` for the full table.
 
-This tests the maths, not real workers. The limit needs three things to be true:
+This tests the maths, not real workers. Audits with no result yet count as false, so the limit starts high and falls as clean results come in.
+
+The limit needs three things to be true:
 
 1. The job is already done or not done before the audit draw.
 2. The draw is random, secret and always at the same rate.
@@ -52,7 +54,7 @@ The third one is the weak point. Have two people label a share of the audits.
 ## Rules for using it
 
 - A failed check goes to a person. Never cut pay or punish anyone from a score.
-- Never ask for something unsafe, such as standing in traffic or reaching into a drain. Workers can skip a request and give a reason.
+- Never ask for something unsafe, such as standing in traffic or reaching into a drain. Workers can skip a request and give a reason. A person must accept the skip before a new type is drawn.
 - Do not commit site recordings, faces, addresses or audit keys to this repo.
 
 ## Read more

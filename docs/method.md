@@ -34,6 +34,10 @@ min over π, max over a:  Σ_c π(c) · [ P(c, a) + w · cost(c) ]
 
 The answer is only as good as the table P. A new attack that is missing from the table is not covered.
 
+The type is drawn once per job. If a worker could ask again until an easy type came up, the mix would mean nothing, so a repeat request gets a new code and time limit but the same type. After a person accepts a skip or reopens the job, `RequestBook.clear` allows a new draw.
+
+This has a price: a worker who asks again already knows the type and has had more time to prepare a fake. Each request carries its `attempt` number, so send jobs with many attempts to a person.
+
 ## The false-closure limit
 
 F = 1 if a closed job is false. D = 1 if it is audited, with fixed probability q. For any λ > 0, with probability at least 1 − δ, at all times together:
@@ -44,18 +48,21 @@ F = 1 if a closed job is false. D = 1 if it is audited, with fixed probability q
 
 Why it holds: once F is fixed, one step multiplies `exp(−λ·D·F/q + κ·F)` by a factor with mean 1, where κ is the bottom of the fraction. That makes it a martingale starting at 1, and Ville's inequality gives the bound. Nothing is assumed about how F is chosen, so cheaters may react to everything they have seen so far.
 
+An audit with no result yet is counted as false (`audits_pending`). This can only raise the limit, so it still holds. Audits that were hard to reach and never done stay in this count.
+
 The code tries five fixed values of λ and splits δ between them.
 
 What breaks it:
 
 - telling the field team which jobs will be audited
 - changing the audit rate halfway
-- skipping audits that are hard to reach
+- leaving skipped or unfinished audits out of `audits_pending`
+- closing a job again without a new closure number
 - choosing λ after seeing the results
 
 ## Checking the audit draw
 
-Publish `SecretDraw.commitment` before the period starts. Publish the key after it ends. Anyone can then recompute every draw with `verify_draw`. Job ids must come from people or systems that do not know the key.
+Publish `SecretDraw.commitment` before the period starts. Publish the key after it ends. Anyone can then recompute every draw with `verify_draw`. Each closure gets its own draw from the job id and a closure number: 1 for the first closure, 2 if the job is reopened and closed again. A job closed twice counts as two closures in the limit. Job ids and closure numbers must come from people or systems that do not know the key.
 
 ## Related work
 
