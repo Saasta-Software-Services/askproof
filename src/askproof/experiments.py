@@ -61,26 +61,28 @@ def closures_needed(target: float, audit_rate: float, miss: float = 0.0) -> int:
     return max(1, math.ceil(most / target - 1e-9))
 
 
+def _header(*columns: str) -> None:
+    print("| " + " | ".join(columns) + " |")
+    print("| " + " | ".join(["---"] * len(columns)) + " |")
+
+
 def main() -> None:
     print("### Checking the result again and again\n")
-    print("| True false rate | Method | Broken at the last look | Broken at any look | Mean limit at the end |")
-    print("| --- | --- | --- | --- | --- |")
+    _header("True false rate", "Method", "Broken at the last look", "Broken at any look", "Mean limit at the end")
     for rate in (0.01, 0.03, 0.10):
         for name, r in usual_interval(rate).items():
             label = "Standard interval" if name == "usual" else "AskProof"
             print(f"| {rate:.0%} | {label} | {r['last']:.1%} | {r['any']:.1%} | {r['limit']:.1%} |")
 
     print("\n### Auditors who miss false closures\n")
-    print("| Cheating | Auditor misses | Limit is told | True false rate | Reported limit | Limit broken at any time |")
-    print("| --- | --- | --- | --- | --- | --- |")
+    _header("Cheating", "Auditor misses", "Limit is told", "True false rate", "Reported limit", "Limit broken at any time")
     for pattern in PATTERNS:
         for told in (0.0, 0.3):
             r = run(pattern, 0.10, miss=0.3, assumed_miss=told)
             print(f"| {pattern} | 30% | {told:.0%} | {r['true_rate']:.1%} | {r['limit']:.1%} | {r['broken']:.1%} |")
 
     print("\n### Picking requests from a small number of attack attempts\n")
-    print("| Attempts per cell | Input | Claimed worst pass rate | True worst pass rate | Claim was too low |")
-    print("| --- | --- | --- | --- | --- |")
+    _header("Attempts per cell", "Input", "Claimed worst pass rate", "True worst pass rate", "Claim was too low")
     for trials in (10, 30, 100):
         r = small_samples(trials)
         for name, label in (("raw", "raw rates"), ("limits", "`pass_rate_limits`")):
@@ -90,8 +92,7 @@ def main() -> None:
         print(f"| {trials} | single best request | - | {r['single']:.1%} | - |")
 
     print("\n### How many closures before the limit is low enough\n")
-    print("| Audit rate | Auditor misses up to | Limit 5% | Limit 2% | Limit 1% |")
-    print("| --- | --- | --- | --- | --- |")
+    _header("Audit rate", "Auditor misses up to", "Limit 5%", "Limit 2%", "Limit 1%")
     for rate in (0.05, 0.10, 0.20):
         for miss in (0.0, 0.2):
             cells = " | ".join(f"{closures_needed(t, rate, miss):,}" for t in (0.05, 0.02, 0.01))

@@ -163,6 +163,14 @@ def test_pass_rate_limits():
             pass_rate_limits(x, n)
 
 
+@pytest.mark.parametrize("delta", [0, 1, -0.1, 1.5, float("nan")])
+def test_delta_is_checked(delta):
+    with pytest.raises(ValueError):
+        false_closure_limit(10, 0, 0.1, delta, audits_pending=0)
+    with pytest.raises(ValueError):
+        pass_rate_limits([[1]], [[2]], delta)
+
+
 def test_limits_keep_the_claim_honest_with_few_attempts():
     r = small_samples(trials=20, tables=200)
     assert r["raw"]["too_low"] > 0.5
@@ -198,8 +206,9 @@ def test_reopened_job_gets_a_fresh_draw():
 
 @pytest.mark.parametrize("closure", [0, -1, 1.0, True, "1"])
 def test_draw_rejects_bad_closure(closure):
+    draw = SecretDraw(0.1)
     with pytest.raises(ValueError):
-        SecretDraw(0.1).selected("job-1", closure)
+        draw.selected("job-1", closure)
 
 
 def test_whole_number_rate_gives_same_commitment():

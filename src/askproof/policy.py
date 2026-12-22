@@ -8,6 +8,8 @@ import numpy as np
 from scipy.optimize import linprog
 from scipy.stats import beta
 
+from .bound import check_delta
+
 
 @dataclass(frozen=True)
 class RequestMix:
@@ -32,8 +34,7 @@ def pass_rate_limits(passes, trials, delta: float = 0.05) -> np.ndarray:
         raise ValueError("passes and trials must be non-empty tables of the same shape")
     if not np.all((x >= 0) & (x <= n) & np.isfinite(n) & (x == np.floor(x)) & (n == np.floor(n))):
         raise ValueError("counts must be whole numbers with 0 <= passes <= trials")
-    if not 0 < delta < 1:
-        raise ValueError("delta must be in (0, 1)")
+    check_delta(delta)
     # Clopper-Pearson, with delta split over the cells.
     limits = np.ones(x.shape)
     open_ = x < n

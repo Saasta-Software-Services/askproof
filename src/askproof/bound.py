@@ -25,6 +25,11 @@ from functools import lru_cache
 THETAS = tuple(0.05 * 160 ** (k / 23) for k in range(24))
 
 
+def check_delta(delta: float) -> None:
+    if not 0 < delta < 1:
+        raise ValueError("delta must be in (0, 1)")
+
+
 @lru_cache(maxsize=65536)
 def _most_false(caught: int, p: float, delta: float) -> int:
     """Largest whole number of false closures still consistent with `caught`."""
@@ -72,8 +77,7 @@ def false_closure_limit(
         raise ValueError("audits_pending must be between 0 and closed - audited_false")
     if not 0 < audit_rate <= 1:
         raise ValueError("audit_rate must be in (0, 1]")
-    if not 0 < delta < 1:
-        raise ValueError("delta must be in (0, 1)")
+    check_delta(delta)
     if not 0 <= auditor_miss_rate < 1:
         raise ValueError("auditor_miss_rate must be in [0, 1)")
     p = audit_rate * (1 - auditor_miss_rate)
