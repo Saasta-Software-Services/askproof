@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 import numpy as np
 from scipy.optimize import linprog
+from scipy.stats import beta
 
 
 @dataclass(frozen=True)
@@ -14,6 +15,30 @@ class RequestMix:
     worst_attack: int
     worst_pass_rate: float
     mean_cost: float
+
+
+def pass_rate_limits(passes, trials, delta: float = 0.05) -> np.ndarray:
+    """Upper limits on every pass rate at once, from counted attack attempts.
+
+    passes[c, a]  attempts where attack a passed request c
+    trials[c, a]  attempts made; fix this number before testing. 0 gives a limit of 1
+
+    With probability at least 1 - delta, no true pass rate is above its limit. Give the
+    result to solve_request_mix, and its worst_pass_rate is then a limit too, for the
+    attacks in the table. Attempts must be independent.
+    """
+    x, n = np.asarray(passes, dtype=float), np.asarray(trials, dtype=float)
+    if x.ndim != 2 or x.size == 0 or x.shape != n.shape:
+        raise ValueError("passes and trials must be non-empty tables of the same shape")
+    if not np.all((x >= 0) & (x <= n) & np.isfinite(n) & (x == np.floor(x)) & (n == np.floor(n))):
+        raise ValueError("counts must be whole numbers with 0 <= passes <= trials")
+    if not 0 < delta < 1:
+        raise ValueError("delta must be in (0, 1)")
+    # Clopper-Pearson, with delta split over the cells.
+    limits = np.ones(x.shape)
+    open_ = x < n
+    limits[open_] = beta.ppf(1 - delta / x.size, x[open_] + 1, n[open_] - x[open_])
+    return limits
 
 
 def solve_request_mix(pass_rates, costs=None, cost_weight: float = 0.0, floor: float = 0.0) -> RequestMix:

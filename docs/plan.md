@@ -18,5 +18,8 @@ If step 2 fails, we publish the benchmark and say the requests were not enough.
 2. Do requests tied to the damaged spot beat general "take a new photo" requests?
 3. Does picking against the strongest attack beat picking at random?
 4. Does the limit hold with real people and real audits?
+5. How often do auditors miss a false closure? The limit needs this number.
+
+Question 3 has an answer only for made-up pass rates so far. See [results](results.md).
 
 Honest pass rates will be reported by phone price, light, network and language, so that people with cheap phones are not failed more often without anyone noticing.

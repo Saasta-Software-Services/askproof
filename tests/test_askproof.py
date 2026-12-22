@@ -3,19 +3,76 @@ import math
 import numpy as np
 import pytest
 
-from askproof import RequestBook, SecretDraw, false_closure_limit, solve_request_mix, verify_draw
-from askproof.bound import LAMBDAS
+from askproof import RequestBook, SecretDraw, false_closure_limit, pass_rate_limits, solve_request_mix, verify_draw
+from askproof.bound import THETAS
+from askproof.experiments import closures_needed, small_samples, usual_interval
 from askproof.simulate import PATTERNS, run
 
 
 # --- limit ---
 
-@pytest.mark.parametrize("q", [0.05, 0.1, 0.5, 1.0])
-@pytest.mark.parametrize("lam", LAMBDAS)
-def test_each_step_has_mean_one(q, lam):
-    kappa = -math.log(1 - q + q * math.exp(-lam / q))
-    mean = (1 - q) * math.exp(kappa) + q * math.exp(-lam / q + kappa)
-    assert mean == pytest.approx(1)
+@pytest.mark.parametrize("p", [0.05, 0.1, 0.5, 1.0])
+@pytest.mark.parametrize("theta", THETAS)
+def test_each_step_has_mean_at_most_one(p, theta):
+    kappa = -math.log(1 - p + p * math.exp(-theta))
+    for caught in (p, (1 + p) / 2, 1.0):  # an auditor may be better than promised, never worse
+        mean = (1 - caught) * math.exp(kappa) + caught * math.exp(kappa - theta)
+        assert mean <= 1 + 1e-12
+        if caught == p:
+            assert mean == pytest.approx(1)
+
+
+@pytest.mark.parametrize("caught", [0, 1, 9, 100])
+@pytest.mark.parametrize("p", [0.05, 0.1, 0.5])
+def test_limit_is_the_last_count_below_the_threshold(caught, p):
+    n = 10**6
+    most = round(false_closure_limit(n, caught, p, audits_pending=0) * n)
+
+    def average(false):
+        return sum(math.exp(-t * caught) * (1 - p + p * math.exp(-t)) ** -false for t in THETAS) / len(THETAS)
+
+    assert average(most) < 20 <= average(most + 1)
+
+
+def test_exact_chance_of_breaking_the_limit():
+    """No simulation: follow every path when all closures are false, the simplest hard case."""
+    p, jobs = 0.2, 300
+    alive, broken = {0: 1.0}, 0.0
+    for t in range(1, jobs + 1):
+        step = {}
+        for caught, chance in alive.items():
+            for c, w in ((caught, 1 - p), (caught + 1, p)):
+                step[c] = step.get(c, 0.0) + chance * w
+        alive = {}
+        for c, chance in step.items():
+            if false_closure_limit(t, c, p, audits_pending=0) < 1:
+                broken += chance
+            else:
+                alive[c] = chance
+    assert 0 < broken <= 0.05
+
+
+def test_missed_audits_raise_the_limit():
+    assert false_closure_limit(3000, 9, 0.1, audits_pending=0, auditor_miss_rate=0.2) == false_closure_limit(
+        3000, 9, 0.1 * (1 - 0.2), audits_pending=0
+    )
+    ignored = run("steady", 0.10, jobs=1500, cities=600, seed=7, miss=0.5, assumed_miss=0.0)
+    allowed = run("steady", 0.10, jobs=1500, cities=600, seed=7, miss=0.5)
+    assert ignored["broken"] > 0.05 >= allowed["broken"]
+    for bad in (-0.1, 1.0):
+        with pytest.raises(ValueError):
+            false_closure_limit(10, 0, 0.1, audits_pending=0, auditor_miss_rate=bad)
+
+
+def test_repeated_looks_break_the_usual_interval_but_not_ours():
+    r = usual_interval(false_rate=0.10, cities=1000)
+    assert r["usual"]["last"] <= 0.05 < r["usual"]["any"]
+    assert r["ours"]["any"] <= 0.05
+
+
+def test_closures_needed_is_exact():
+    n = closures_needed(0.05, 0.1)
+    assert false_closure_limit(n, 0, 0.1, audits_pending=0) <= 0.05 < false_closure_limit(n - 1, 0, 0.1, audits_pending=0)
 
 
 @pytest.mark.parametrize("pattern", PATTERNS)
@@ -93,6 +150,23 @@ def test_mix_rejects_bad_input():
             solve_request_mix(bad)
     with pytest.raises(ValueError):
         solve_request_mix([[0.1], [0.2]], floor=0.6)
+
+
+def test_pass_rate_limits():
+    # No passes in 30 attempts: the limit solves (1 - x)^30 = delta.
+    assert pass_rate_limits([[0]], [[30]])[0, 0] == pytest.approx(1 - 0.05 ** (1 / 30))
+    limits = pass_rate_limits([[0, 3], [10, 0]], [[10, 10], [10, 0]])
+    assert limits[0, 0] < limits[0, 1] < 1
+    assert limits[1].tolist() == [1, 1]  # always passed, and never tried
+    for x, n in (([[3]], [[2]]), ([[-1]], [[2]]), ([[0.5]], [[2]]), ([[1, 2]], [[2]]), ([], [])):
+        with pytest.raises(ValueError):
+            pass_rate_limits(x, n)
+
+
+def test_limits_keep_the_claim_honest_with_few_attempts():
+    r = small_samples(trials=20, tables=200)
+    assert r["raw"]["too_low"] > 0.5
+    assert r["limits"]["too_low"] <= 0.05
 
 
 # --- audit draw ---

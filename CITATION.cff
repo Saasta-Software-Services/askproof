@@ -1,0 +1,17 @@
+cff-version: 1.2.0
+message: If you use AskProof, please cite it as below.
+title: "AskProof: random proof requests and secret audits for verifying physical work"
+type: software
+authors:
+  - family-names: Mukkandi
+    given-names: Sridhar
+    affiliation: Saasta Software & Services
+version: 0.2.0
+license: Apache-2.0
+repository-code: https://github.com/Saasta-Software-Services/askproof
+keywords:
+  - proof of work completion
+  - field service verification
+  - photo fraud detection
+  - random audit
+  - anytime-valid inference

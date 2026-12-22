@@ -11,10 +11,24 @@ from .bound import false_closure_limit
 PATTERNS = ("steady", "bursts", "hides")
 
 
-def run(pattern: str, audit_rate: float, jobs: int = 3000, cities: int = 2000, delta: float = 0.05, seed: int = 1) -> dict:
-    """steady: 3% false. bursts: honest, then 30% false. hides: 12%, then 0.5% for 100 jobs after being caught."""
+def run(
+    pattern: str,
+    audit_rate: float,
+    jobs: int = 3000,
+    cities: int = 2000,
+    delta: float = 0.05,
+    seed: int = 1,
+    miss: float = 0.0,
+    assumed_miss: float | None = None,
+) -> dict:
+    """steady: 3% false. bursts: honest, then 30% false. hides: 12%, then 0.5% for 100 jobs after being caught.
+
+    miss is how often auditors really pass a false closure. assumed_miss is what the limit
+    is told; by default it is told the truth.
+    """
     if pattern not in PATTERNS:
         raise ValueError(f"pattern must be one of {PATTERNS}")
+    told = miss if assumed_miss is None else assumed_miss
     rng = np.random.default_rng(seed)
     false = np.zeros(cities)
     caught = np.zeros(cities, dtype=int)
@@ -28,13 +42,15 @@ def run(pattern: str, audit_rate: float, jobs: int = 3000, cities: int = 2000, d
         else:
             chance = np.where(hiding > 0, 0.005, 0.12)
         f = rng.random(cities) < chance
-        found = f & (rng.random(cities) < audit_rate)
+        found = f & (rng.random(cities) < audit_rate * (1 - miss))
         false += f
         caught += found
         hiding = np.where(found, 100, np.maximum(hiding - 1, 0))
         # Call the real function, once for each different count.
         counts, city = np.unique(caught, return_inverse=True)
-        limit = np.array([false_closure_limit(t, int(c), audit_rate, delta, audits_pending=0) for c in counts])[city]
+        limit = np.array(
+            [false_closure_limit(t, int(c), audit_rate, delta, audits_pending=0, auditor_miss_rate=told) for c in counts]
+        )[city]
         broken |= limit < false / t
     return {
         "pattern": pattern,

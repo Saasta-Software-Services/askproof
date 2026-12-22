@@ -4,12 +4,18 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "askproof"
-version = "0.1.0"
-description = "Random proof requests and secret audits for checking that a physical job was really done"
+version = "0.2.0"
+description = "Verify that field work was really done: random proof requests, secret audits and a statistical limit on false job closures"
+keywords = ["proof of work completion", "field service", "photo verification", "fraud detection", "random audit", "civic tech", "confidence sequence", "anytime-valid inference"]
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "Apache-2.0" }
 dependencies = ["numpy>=1.24", "scipy>=1.10"]
+
+[project.urls]
+Homepage = "https://github.com/Saasta-Software-Services/askproof"
+Documentation = "https://github.com/Saasta-Software-Services/askproof/tree/main/docs"
+Issues = "https://github.com/Saasta-Software-Services/askproof/issues"
 
 [project.optional-dependencies]
 dev = ["pytest>=7"]
