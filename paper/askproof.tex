@@ -1,0 +1,690 @@
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,microtype}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs,array,caption,enumitem,xcolor}
+\usepackage{algorithm,algpseudocode}
+\usepackage{tikz,pgfplots}
+\pgfplotsset{compat=1.17}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[hidelinks]{hyperref}
+\hypersetup{
+  pdftitle={AskProof: Secret Audits with an Exact Worst-Case Guarantee for AI-Checked Physical Work},
+  pdfauthor={Vijay Kumar Deenadhayalan},
+  pdfkeywords={trustworthy AI, AI oversight, AI agents, random audit, anytime-valid inference, adversarial machine learning, field service}}
+\captionsetup{font=small,labelfont=bf}
+\setlist{itemsep=2pt,topsep=4pt}
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\newtheorem{lemma}[theorem]{Lemma}
+\theoremstyle{definition}
+\newtheorem{assumption}{Assumption}
+\newcommand{\Prob}{\mathbb{P}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Hist}{\mathcal{H}}
+\definecolor{cA}{HTML}{0B5FA5}
+\definecolor{cB}{HTML}{C4500C}
+\definecolor{cC}{HTML}{2E7D4F}
+\definecolor{cD}{HTML}{555555}
+
+\title{\Large\textbf{AskProof: Secret Audits with an Exact Worst-Case\\ Guarantee for AI-Checked Physical Work}}
+\author{Vijay Kumar Deenadhayalan\\[4pt]
+\normalsize Founder and Chief Executive Officer\\
+\normalsize Saasta Software \& Services}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+AI is entering both sides of field work. Image generators can fake a photo of a repaired road, and AI models can be asked to check such photos and close the job. How many jobs marked ``done'' are then false? We present AskProof, which answers this without trusting the photo, the worker or the AI. It combines a random proof request, chosen against the strongest known attack, with secret random audits, and reports an upper limit on the false-closure rate that may be read at any time.
+\textbf{Theory.} We prove that no adaptive strategy, by a person or an AI agent, does better against the limit than cheating every time. The worst case over all strategies becomes a simple walk that we compute exactly. For a nominal 95\% limit and a 10\% audit rate, the true worst-case failure probability over 3{,}000 false closures is 3.82\%.
+\textbf{AI in the loop.} The guarantee holds for any AI checker, including one that is updated during use. An AI can also serve as an auditor. If it surely catches 60\% of false closures, the closures needed for a 5\% limit fall from 760 to 80. If that ability is overstated the guarantee collapses: an AI trusted to catch 30\% that catches none makes the limit fail with probability 97\% after 50 false closures.
+\textbf{Scope.} All results are mathematical or simulated. We have not tested an AI model, a real worker or a real auditor, and we state what such a test must measure.
+
+\medskip\noindent\textbf{Keywords:} trustworthy AI, AI oversight, AI agents, random audits, anytime-valid inference, field work
+\end{abstract}
+
+\section{Introduction}\label{sec:intro}
+
+\subsection{The problem}
+
+Much physical work is now accepted on the strength of a picture. A contractor repairs a road, a crew empties a bin, a technician services a lift, and a photo closes the ticket. The person who sends the photo is often the person who is paid when the ticket closes.
+
+This invites cheating that needs no special skill. In July 2025, India's rural development ministry told states to check attendance photos by hand, after its work-scheme app was found to contain unrelated photos and photos taken in advance~\cite{dte2025}.
+
+\subsection{Why AI makes it urgent}
+
+AI changes the problem in three ways.
+\begin{enumerate}
+\item \textbf{AI makes fakes cheap.} Current multimodal models miss many AI-made images of damaged goods~\cite{fraudbench}. Detectors that reach 91--96\% balanced accuracy on an older benchmark fall to 43--67\% on object-level edits~\cite{dailybench}.
+\item \textbf{AI is asked to be the judge.} Language models already grade the output of other models, with known biases~\cite{judge}. Using a model to approve photos of finished work is a natural next step, and its error rate on tomorrow's fakes is unknown.
+\item \textbf{AI becomes the worker.} Agents are being built to run maintenance and asset operations~\cite{assetops}. An agent that marks a work order as complete makes the same kind of claim as a contractor with a photo.
+\end{enumerate}
+Making the model better does not remove the question. Whatever the model's accuracy was in the laboratory, someone has to say how often the whole system is wrong \emph{now}, against people who adapt to it.
+
+\subsection{Research questions}
+
+We ask how many closed jobs could be false, given what secret audits have found. Five questions structure the paper:
+\begin{description}[leftmargin=3.2em,labelwidth=2.6em,style=sameline]
+\item[RQ1] Does the limit hold whatever the cheater does, at every moment it is read?
+\item[RQ2] How does it compare with standard statistical limits?
+\item[RQ3] What happens when auditors make mistakes, and how much auditing is needed?
+\item[RQ4] How should proof requests be chosen when attack success rates are uncertain?
+\item[RQ5] What is an AI auditor worth, and what does it cost to trust it too much?
+\end{description}
+
+\subsection{Contributions}
+\begin{enumerate}
+\item \textbf{A limit for adaptive opponents} (Section~\ref{sec:method}, Theorem~\ref{thm:valid}). It may be read at any time and allows for late audits and imperfect auditors.
+\item \textbf{An exact worst case} (Theorem~\ref{thm:worst}). Cheating every time is the worst strategy, so the failure probability over all strategies can be computed exactly. This gives a tighter calibrated limit (Corollary~\ref{cor:cal}), which we compare with a lower bound for any rule of this kind (Proposition~\ref{prop:lower}).
+\item \textbf{A treatment of AI as checker, auditor and worker} (Section~\ref{sec:ai}). The guarantee needs no assumption about an AI checker. We state exactly what must be assumed of an AI auditor, and compute the cost of getting it wrong.
+\item \textbf{An analysis of proof requests} (Section~\ref{sec:requests}), with small samples and with workers who ask for another request.
+\item \textbf{Open code}, with tests and a script that produces every number in this paper.\footnote{\url{https://github.com/Saasta-Software-Services/askproof}}
+\end{enumerate}
+The statistical tools we build on are established. What we add is their combination for this problem, the exact worst-case analysis for this audit design, and the conditions under which AI can be part of it.
+
+\subsection{Organisation}
+Section~\ref{sec:related} reviews related work and Section~\ref{sec:setting} sets out the problem. Section~\ref{sec:method} describes the method and Section~\ref{sec:theory} its guarantees. Section~\ref{sec:ai} places AI in the loop. Section~\ref{sec:experiments} answers the research questions, Section~\ref{sec:discussion} discusses use and limits, and Section~\ref{sec:conclusion} concludes. Appendix~\ref{app:proofs} holds the shorter proofs.
+
+\section{Related work}\label{sec:related}
+
+\paragraph{Overseeing AI.} AI control studies how to use a capable but untrusted model safely when only limited trusted review is available~\cite{control}. Gans and Holden study when random audits align AI agents that can hide misconduct~\cite{gans}. Benchmarks measure agents by the final state of the task rather than by what the agent says~\cite{taubench}. We share the setting of an untrusted actor and scarce trusted checks. Our contribution is a limit on how often the actor's claims of completion were false.
+
+\paragraph{Statistical guarantees around AI.} Conformal risk control bounds the expected loss of a model's output using calibration data~\cite{crc}. Prediction-powered inference combines many model predictions with few trusted labels, without assumptions on the model~\cite{ppi}. In their basic form, both rely on data that resemble the calibration or labelled sample. We take the opposite case, where an opponent chooses each item after seeing the past, and pay for it with a wider limit.
+
+\paragraph{Inference at all times.} Our limit belongs to the family of confidence sequences and test martingales~\cite{ville,robbins,howard2020,howard2021,ramdas}. Betting methods give tight results for bounded means~\cite{betting}, and risk-limiting audits use the same tools to check elections~\cite{rilacs}. Election audits usually sample from a fixed set of ballots. Our population is produced over time by an opponent who sees earlier results, and audits may fail to detect. Theorem~\ref{thm:worst} exploits the special structure of this case, where the statistic moves only when the opponent acts.
+
+\paragraph{Audits and incentives.} The economics of deterrence goes back to Becker~\cite{becker}, and inspection games study how to check a party that may cheat~\cite{inspection}. Field experiments show that checking works: raising the audit probability from 4\% to 100\% cut missing spending in Indonesian village road projects by about eight percentage points~\cite{olken}, and cameras combined with pay for attendance lowered teacher absence in rural India~\cite{duflo}. Recent work designs audit policies against strategic agents~\cite{das}. These works ask how to change behaviour. We ask what can be claimed about behaviour that has already happened, without a model of the cheater's motives.
+
+\paragraph{Media forensics and provenance.} Detectors of generated images can rely on traces that vanish when the original pixels are restored around an edit~\cite{inpx}. Benchmarks report weak results on local edits~\cite{dailybench} and on fake evidence for refund claims~\cite{fraudbench}. Signed provenance records where a file came from, not whether the scene is the right one, and a recent analysis finds that the C2PA specifications miss their own security goals~\cite{c2pa}. Such signals can feed the check in Figure~\ref{fig:process}, but our limit does not rely on them.
+
+\paragraph{Challenge and response.} GOTCHA~\cite{gotcha} asks a video caller to perform tasks that real-time deepfakes handle badly. Our proof requests carry the idea from faces to places. CleanProof~\cite{cleanproof} is an open-source project that scores photos of closed civic complaints. We did not find a public benchmark of false completion evidence for repairs or cleaning, although our search was not a systematic review.
+
+\section{Problem setting}\label{sec:setting}
+
+\subsection{The process}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[font=\small,>=Latex,node distance=7mm and 8mm,
+ box/.style={draw=cA,rounded corners=2pt,align=center,minimum height=9mm,minimum width=23mm,inner sep=3pt},
+ todo/.style={box,draw=cD,dashed}]
+\node[box] (a) {Worker says\\done};
+\node[box,right=of a] (b) {Random proof\\request};
+\node[todo,right=of b] (c) {Live video\\at the site};
+\node[todo,right=of c] (d) {Check by AI\\or person};
+\node[box,below=of d] (e) {Job closed};
+\node[box,left=of e] (f) {Secret random\\audit};
+\node[box,left=of f] (g) {Limit on false\\closures};
+\draw[->] (a)--(b);\draw[->] (b)--(c);\draw[->] (c)--(d);\draw[->] (d)--(e);\draw[->] (e)--(f);\draw[->] (f)--(g);
+\end{tikzpicture}
+\caption{The AskProof process. Solid steps are implemented and analysed here. Dashed steps are designed but not built, so no AI model is tested in this paper.}
+\label{fig:process}
+\end{figure}
+
+Figure~\ref{fig:process} shows the process. When a worker reports a job as done, the system draws a \emph{proof request}, such as ``place the card with code 7K2X where the garbage was'' or ``film from the blue gate to the spot without stopping''. An AI model or a person checks the recording, and unclear cases always go to a person. Each closed job is then audited in secret with a fixed probability.
+
+\subsection{Notation and assumption}
+
+Closures are numbered $i=1,2,\dots$ A job that is reopened and closed again counts as a new closure. Let $F_i=1$ if closure $i$ is false and $F_i=0$ otherwise. An audit is drawn with probability $q$; let $X_i=1$ if the closure is false, is audited, and the auditor recognises it as false. Write $G_t=\sum_{i\le t}F_i$ for the unknown number of false closures and $S_t=\sum_{i\le t}X_i$ for the number caught. $\Hist_{i-1}$ is everything that happened before the audit draw for closure $i$, apart from $F_i$.
+
+\begin{table}[t]
+\centering
+\caption{Main notation.}
+\label{tab:notation}
+\begin{tabular}{ll}
+\toprule
+Symbol & Meaning\\
+\midrule
+$F_i$, $X_i$ & closure $i$ is false; closure $i$ is caught as false\\
+$G_t$, $S_t$ & number of false closures (unknown) and of caught ones (known) after $t$ closures\\
+$q$ & probability that a closure is audited\\
+$m$ & highest probability that an auditor misses a false closure\\
+$p$ & lowest probability that a false closure is caught, $q(1-m)$ without AI auditing\\
+$\delta$ & allowed failure probability, 0.05 throughout\\
+$U_\delta(s)$, $L_t$ & limit on the number of false closures, and on their rate\\
+$\alpha_N(\delta)$ & exact worst-case failure probability over $N$ false closures\\
+$\sigma$ & lowest probability that an AI auditor flags a false closure\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{assumption}\label{as:audit}
+$F_i$ is fixed before the audit draw for closure $i$. The draw has probability $q$ whatever $\Hist_{i-1}$ and $F_i$ are. If a false closure is audited, the auditor misses it with probability at most $m<1$, whatever $\Hist_{i-1}$ is. True closures are never counted as caught.
+\end{assumption}
+
+It follows that
+\begin{equation}\label{eq:p}
+\Prob(X_i=1\mid \Hist_{i-1},F_i=1)\;\ge\; p:=q(1-m),\qquad X_i=0\text{ if }F_i=0 .
+\end{equation}
+Nothing is assumed about how $F_i$ is chosen. The cheater may know the method, the rate $q$, and every earlier audit result. If an auditor wrongly reports a true closure as false, $S_t$ only grows, and the limit below only rises.
+
+\subsection{What the cheater can do}
+
+The cheater may be a worker, a contractor, or an AI agent. They know the whole method, choose every $F_i$ freely, and may use any image or video generator. They do not know the audit key, cannot change what an auditor sees at the site, and cannot bribe auditors.
+
+\section{The AskProof method}\label{sec:method}
+
+\subsection{Proof requests}\label{sec:requests}
+
+Audits measure how often the system is fooled. Proof requests aim to make fooling it hard. Let $P(c,a)$ be the probability that attack $a$ passes request type $c$ under the retry policy in force. The system picks a distribution $\pi$ over types that solves
+\begin{equation}\label{eq:game}
+\min_{\pi}\ \max_{a}\ \sum_c\pi(c)\bigl[P(c,a)+\lambda\,\mathrm{cost}(c)\bigr],\qquad \pi(c)\ge\pi_{\min},
+\end{equation}
+where $\mathrm{cost}$ is the effort for an honest worker, $\lambda\ge0$ sets how much it matters, and the floor $\pi_{\min}$ keeps every type in use. This is a matrix game~\cite{vonneumann} and a small linear program, in the spirit of randomised security patrols~\cite{armor}.
+
+\paragraph{Unknown success rates.} $P$ must be estimated by staging attacks. With few attempts, the solver prefers requests that looked strong by luck, and its promised value is too good. We replace each estimate by a Clopper--Pearson upper limit~\cite{clopper} at level $\delta/(CA)$ for $C$ types and $A$ attacks.
+
+\begin{proposition}\label{prop:rates}
+Let $\hat P$ be these upper limits, computed from independent attempts whose number was fixed in advance, and let $\hat\pi$ be any distribution chosen from the same data. With probability at least $1-\delta$, $\max_a\sum_c\hat\pi(c)P(c,a)\le\max_a\sum_c\hat\pi(c)\hat P(c,a)$.
+\end{proposition}
+
+The proof is in Appendix~\ref{app:proofs}. The guarantee covers only attacks in the table. A new kind of attack, such as a better generator, is outside it. That is why the audits do not depend on it.
+
+\paragraph{Asking again.} Suppose a worker can reject a request and draw a new one, for example by letting it expire. A cheater with attack $a$ keeps a type only when it is better than drawing again. With $r$ draws in total, the best success rate satisfies
+\begin{equation}\label{eq:redraw}
+V_1(a)=\sum_c\pi(c)P(c,a),\qquad V_r(a)=\sum_c\pi(c)\max\{P(c,a),V_{r-1}(a)\}.
+\end{equation}
+If every type has positive probability, $V_r(a)\to\max_cP(c,a)$ as $r$ grows. The benefit of mixing disappears and the cheater ends up with the easiest request. AskProof therefore draws the type once per job. A repeated request gets a new code and time limit but the same type, and only a person can allow a new draw. This has a cost as well: a worker who asks again knows the type and has more time to prepare. Jobs with many attempts should go to a person.
+
+\subsection{Secret audit draw}
+
+The system commits to a key by publishing a hash before the period starts. Closure $i$ is audited if $\mathrm{HMAC}$~\cite{hmac} of the job and closure number under that key falls below $q\cdot 2^{256}$. After the period the key is published, and anyone can recompute each draw. Our theorems treat the draws as truly random. With HMAC they hold up to the advantage of an attacker who could tell HMAC from a random function.
+
+\subsection{The limit}\label{sec:limit}
+
+For $\theta>0$ let $\kappa(\theta)=-\log(1-p+pe^{-\theta})$. Fix positive values $\theta_1,\dots,\theta_K$ and weights $w_k>0$ with $\sum_k w_k=1$ before seeing data. For a possible number $g$ of false closures and a count $s$ of caught ones, define
+\begin{equation}\label{eq:M}
+M(g,s)=\sum_{k=1}^{K}w_k\exp\bigl(\kappa(\theta_k)\,g-\theta_k\,s\bigr),
+\qquad
+U_\delta(s)=\max\{g\in\mathbb{Z}_{\ge0}: M(g,s)<1/\delta\}.
+\end{equation}
+AskProof reports $L_t=\min\{U_\delta(S_t),t\}/t$ as the upper limit on the false-closure rate after $t$ closures. Since $M$ increases in $g$ and decreases in $s$, $U_\delta$ is finite and does not decrease in $s$.
+
+This is the method of mixtures~\cite{robbins,howard2020,howard2021} applied to thinned counts. We use $K=24$ equal weights with $\theta_k$ spaced evenly on a log scale from $0.05$ to $8$. Large values are efficient when few closures are caught, small ones when many are.
+
+\subsection{Late and missing audits}
+
+Suppose some drawn audits have no result yet. Counting each of them as caught replaces $S_t$ by some $\tilde S_t\ge S_t$. As $U_\delta$ does not decrease in $s$, the limit can only rise and Theorem~\ref{thm:valid} still holds. The limit falls as clean results arrive. An audit that is never done stays in the count, so skipping hard-to-reach sites cannot make the numbers look better. Leaving pending audits out has the opposite effect. With 3{,}000 closures, $q=0.1$ and 30 caught, the limit is 16.3\%. If 20 of those results were still pending and were ignored, it would read 7.4\%.
+
+\begin{algorithm}[t]
+\caption{AskProof for one period}\label{alg:askproof}
+\begin{algorithmic}[1]
+\Require audit rate $q$, miss rate $m$, failure probability $\delta$, all fixed in advance
+\State Make a secret key and publish its hash; set $t,S\gets0$
+\For{each job reported as done}
+  \State Draw a request type from $\pi$ once for this job; send it with a fresh code and time limit
+  \State Check the recording (AI or person); if unclear, a person decides
+  \If{the job is closed}
+    \State $t\gets t+1$
+    \State If the keyed draw selects this closure, send an auditor and keep the selection secret
+  \EndIf
+  \State $S\gets$ audits that found a false closure $+$ audits still without a result
+  \State Report $L_t=\min\{U_\delta(S),t\}/t$ with $p=q(1-m)$
+\EndFor
+\State Publish the key so that anyone can check every draw
+\end{algorithmic}
+\end{algorithm}
+
+Algorithm~\ref{alg:askproof} puts the parts together.
+
+\section{Guarantees}\label{sec:theory}
+
+\subsection{The limit holds at all times}
+
+\begin{theorem}[Validity]\label{thm:valid}
+Under Assumption~\ref{as:audit}, for every cheating strategy,
+\[
+\Prob\bigl(\exists\, t\ge1:\; G_t/t> L_t\bigr)\le\delta .
+\]
+\end{theorem}
+\begin{proof}
+Fix $\theta$ and let $Z_t=\exp(\kappa(\theta)G_t-\theta S_t)$, so $Z_0=1$. If $F_t=0$ then $Z_t=Z_{t-1}$. If $F_t=1$, let $p_t\ge p$ be the conditional probability that $X_t=1$. Then
+\[
+\frac{\E[Z_t\mid\Hist_{t-1},F_t=1]}{Z_{t-1}}
+=e^{\kappa(\theta)}\bigl(1-p_t+p_te^{-\theta}\bigr)
+\le e^{\kappa(\theta)}\bigl(1-p+pe^{-\theta}\bigr)=1 .
+\]
+So $Z_t$ is a nonnegative supermartingale, and so is the weighted average $M(G_t,S_t)$, which starts at $1$. Ville's inequality~\cite{ville} gives $\Prob(\exists t: M(G_t,S_t)\ge1/\delta)\le\delta$. When $M(G_t,S_t)<1/\delta$ holds, $G_t\le U_\delta(S_t)$ by definition, and $G_t\le t$ always.
+\end{proof}
+
+\subsection{The worst cheater, exactly}\label{sec:worst}
+
+Theorem~\ref{thm:valid} bounds the failure probability by $\delta$ but does not say how close it comes. A simulation can test only the strategies somebody thought of. We now cover all of them.
+
+Let $B_n$ be the sum of $n$ independent Bernoulli$(p)$ variables, and define
+\begin{equation}\label{eq:alpha}
+\alpha_N(\delta)=\Prob\bigl(\exists\, n\le N:\; n>U_\delta(B_n)\bigr).
+\end{equation}
+
+\begin{theorem}[Always cheating is the worst case]\label{thm:worst}
+Under Assumption~\ref{as:audit}, every strategy that makes at most $N$ false closures satisfies
+\[
+\Prob\bigl(\exists\, t:\; G_t/t>L_t\bigr)\le\alpha_N(\delta)\le\delta .
+\]
+The first inequality is an equality for the strategy that makes $N$ false closures in a row, when every false closure is caught with probability exactly $p$.
+\end{theorem}
+\begin{proof}
+The event $G_t/t>L_t$ means $G_t>U_\delta(S_t)$. A true closure changes neither $G$ nor $S$. So if the event ever happens, it first happens at a false closure.
+
+Let $T_n$ be the index of the $n$-th false closure and $p_n\ge p$ the conditional probability that it is caught, given the past. Take independent uniform variables $V_n$ and set $Y_n=X_{T_n}\mathbf{1}\{V_n\le p/p_n\}$. Given the past, $Y_n=1$ has probability $p_n\cdot p/p_n=p$. This value does not depend on the past, so $Y_1,Y_2,\dots$ are independent Bernoulli$(p)$ variables. If fewer than $N$ false closures occur, extend the sequence with fresh independent ones. Let $B_n=\sum_{j\le n}Y_j$.
+
+By construction $S_{T_n}\ge B_n$, so $U_\delta(S_{T_n})\ge U_\delta(B_n)$. Hence $n>U_\delta(S_{T_n})$ implies $n>U_\delta(B_n)$, and the failure event is contained in the event of~\eqref{eq:alpha}. This proves the first inequality. For $N$ false closures in a row with $p_n=p$, we have $S_n=B_n$ and the events are the same. Applying Theorem~\ref{thm:valid} to that strategy gives $\alpha_N(\delta)\le\delta$.
+\end{proof}
+
+The proof uses a coupling and the classical fact that skipping turns does not change a fair game. Its use here is practical. Bursts, pauses after being caught, and any other timing trick give a cheater \emph{nothing} against the limit. The same is true of a strategy found by a learning algorithm.
+
+\paragraph{Computation.} $\alpha_N$ follows from a simple recursion. Keep the probability of each count $s$ among paths that have not failed. For each new false closure, move a share $p$ of the mass from $s$ to $s+1$, then remove and add up the mass at every $s$ with $U_\delta(s)<n$. The cost is $O(N^2)$ at most, with no sampling error. Our tests compare it with a separate enumeration of paths, and with a backward search over every deterministic strategy in a small case.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.86\linewidth,height=6.4cm,xmode=log,xmin=1,xmax=10000,ymin=0,ymax=6,
+ xlabel={False closures so far},ylabel={Chance the limit has failed (\%)},
+ grid=major,grid style={gray!20},legend pos=north west,legend cell align=left,legend style={font=\footnotesize,draw=gray!40}]
+\addplot[cC,thick] table[x=n,y=a]{data/worst_case.dat};\addlegendentry{$p=0.05$}
+\addplot[cA,thick] table[x=n,y=b]{data/worst_case.dat};\addlegendentry{$p=0.1$}
+\addplot[cD,thick,densely dotted] table[x=n,y=c]{data/worst_case.dat};\addlegendentry{$p=0.5$}
+\addplot[cB,thick,dashed] table[x=n,y=d]{data/worst_case.dat};\addlegendentry{$p=0.1$, calibrated for 3{,}000}
+\addplot[black,thin,forget plot] coordinates {(1,5)(10000,5)};
+\end{axis}
+\end{tikzpicture}
+\caption{Exact worst-case failure probability over all cheating strategies, for a nominal 95\% limit. The horizontal line is the allowed 5\%. The calibrated limit reaches 5\% at its planned size of 3{,}000 closures and is not valid beyond it.}
+\label{fig:worst}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\caption{Exact worst-case failure probability $\alpha_N(0.05)$.}
+\label{tab:alpha}
+\begin{tabular}{lrrrrr}
+\toprule
+& \multicolumn{5}{c}{False closures $N$}\\
+\cmidrule(l){2-6}
+Catch probability $p$ & 100 & 300 & 1{,}000 & 3{,}000 & 10{,}000\\
+\midrule
+0.05 & 1.65\% & 2.34\% & 2.99\% & 3.53\% & 4.09\% \\
+0.1 & 2.06\% & 2.69\% & 3.30\% & 3.82\% & 4.34\% \\
+0.2 & 2.23\% & 2.81\% & 3.38\% & 3.87\% & 4.35\% \\
+0.5 & 1.90\% & 2.39\% & 2.92\% & 3.38\% & 3.81\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{A calibrated limit}
+
+Table~\ref{tab:alpha} and Figure~\ref{fig:worst} show the result. Even against the best possible cheater the limit is somewhat cautious. If the number of closures in a period is known in advance, the slack can be used.
+
+\begin{corollary}[Calibrated limit]\label{cor:cal}
+Before seeing data, fix a number $N$ of closures and a value $\delta'$ with $\alpha_N(\delta')\le\delta$. Then the limit based on $U_{\delta'}$ fails with probability at most $\delta$ over the first $N$ closures, for every cheating strategy.
+\end{corollary}
+\begin{proof}
+At most $N$ of the first $N$ closures are false. Apply the first inequality of Theorem~\ref{thm:worst} with $\delta'$ in place of $\delta$.
+\end{proof}
+
+For $p=0.1$ and $N=3{,}000$ we obtain $\delta'=0.0658$. The gain is real but modest (Table~\ref{tab:limits}). The price is that the guarantee ends after $N$ closures.
+
+\subsection{How far from the best possible?}
+
+The most useful case is a period with no false closure caught.
+
+\begin{proposition}\label{prop:lower}
+Let a deterministic rule report, after each closure, an upper limit $u(S_t)$ on $G_t$. If the rule fails with probability at most $\delta$ for every strategy allowed by Assumption~\ref{as:audit}, then
+\[
+u(0)\;\ge\;\frac{\log(1/\delta)}{-\log(1-p)}-1 .
+\]
+\end{proposition}
+
+\begin{table}[t]
+\centering
+\caption{Largest number of false closures still consistent with the audits, at 95\% confidence. The left part uses $p=0.1$. The right part is for no false closure caught, with the lower bound of Proposition~\ref{prop:lower} rounded up to a whole number. Calibration is for 3{,}000 closures.}
+\label{tab:limits}
+\begin{tabular}{rrr@{\hspace{3em}}lrrr}
+\toprule
+Caught & Limit & Calibrated & $p$ & Lower bound & Calibrated & Limit\\
+\midrule
+0 & 38 & 36 & 0.05 & 58 & 72 & 79\\
+1 & 69 & 66 & 0.1 & 28 & 36 & 38\\
+3 & 110 & 106 & 0.2 & 13 & 17 & 18\\
+9 & 207 & 201 & & & &\\
+30 & 489 & 481 & & & &\\
+100 & 1{,}321 & 1{,}309 & & & &\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+At $p=0.1$, no such rule can report fewer than 28 possible false closures when nothing has been caught. Ours reports 38, or 36 when calibrated. The lower bound looks at one count only, while our rule must hold for all counts at once. We do not know how much of the remaining gap can be closed.
+
+\section{AI in the loop}\label{sec:ai}
+
+An AI model can take three roles in Figure~\ref{fig:process}. Table~\ref{tab:roles} summarises what each one requires.
+
+\begin{table}[t]
+\centering
+\caption{Three roles for AI, and what the guarantee needs from it.}
+\label{tab:roles}
+\begin{tabular}{@{}lp{0.36\linewidth}p{0.4\linewidth}@{}}
+\toprule
+Role & What the AI does & What must be assumed about it\\
+\midrule
+Checker & Approves recordings and closes jobs & Nothing\\
+Auditor & Flags closed jobs for a visit & Nothing if its flags only guide extra visits; a true lower bound on its sensitivity if it is to lower the limit\\
+Worker & Does the job and reports it as done & Nothing, if it cannot see or influence the audits\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{AI as the checker}
+
+A checker decides which jobs are closed. It affects how often $F_i=1$, and Assumption~\ref{as:audit} says nothing about that.
+
+\begin{corollary}[Any checker, any update]\label{cor:blackbox}
+Theorems~\ref{thm:valid} and~\ref{thm:worst} hold for every AI checker, including one that is retrained, replaced or attacked during the period, as long as the audits satisfy Assumption~\ref{as:audit}.
+\end{corollary}
+
+An organisation can therefore change its model without restarting the statistics. The limit then describes all closures so far, not the newest model. To compare $K$ models or channels, such as ``closed by AI'' and ``closed by a person'', one can keep a separate limit for each at level $\delta/K$. By the union bound, all $K$ limits hold together with probability at least $1-\delta$.
+
+\subsection{AI as an auditor}
+
+Site visits are expensive, and an AI could look at every closed job. Suppose it screens each closed job, and a person visits every job that is flagged by the AI \emph{or} selected by the random draw.
+
+\begin{proposition}[AI-assisted auditing]\label{prop:ai}
+Suppose the AI flags each false closure with probability at least $\sigma$, whatever happened before and independently of the random draw for that closure, and a person who visits misses a false closure with probability at most $m$. Then every false closure is caught with probability at least
+\begin{equation}\label{eq:ai}
+p_{\mathrm{AI}}=(1-m)\,\bigl[q+(1-q)\sigma\bigr],
+\end{equation}
+and Theorems~\ref{thm:valid} and~\ref{thm:worst} hold with $p_{\mathrm{AI}}$ in place of $p$.
+\end{proposition}
+
+The condition on $\sigma$ is strong, and three points matter in practice.
+\begin{enumerate}
+\item \textbf{The checker cannot audit itself.} The sensitivity $\sigma$ concerns false closures, which are jobs that already passed the check. A model that approved a job will usually approve it again. For the same model with the same input, the safe value is $\sigma=0$.
+\item \textbf{A benchmark score is not a lower bound.} The bound must hold for the fakes a cheater chooses after studying the model. The drop reported for image detectors on new kinds of edits~\cite{dailybench} shows how far average accuracy can be from that.
+\item \textbf{With $\sigma=0$ nothing is lost but tightness.} Flagged jobs can still be visited and reopened, which lowers the real false rate. If only the randomly drawn audits enter $S_t$, the limit is exactly the one without AI.
+\end{enumerate}
+We therefore recommend $\sigma=0$ unless a bound is supported by continuing random audits. Section~\ref{sec:rq5} shows the cost of ignoring this advice.
+
+\subsection{AI as the worker}
+
+Replace ``contractor'' by ``agent'' and ``closed job'' by ``task the agent reports as complete''. A trusted check of a random share of tasks, such as a rerun of the tests, an inspection of the final database state or a site visit, plays the role of the audit. Theorem~\ref{thm:worst} then covers every policy the agent may follow, whether its false reports come from honest error or from deception. Copies of one agent may fail together, and the theorem allows for that too, because it does not assume that the $F_i$ are independent. What it does need is that the agent cannot read the audit key, see which tasks are drawn before it reports, or change the evidence. Evidence that an agent can erase is a known obstacle to random audits~\cite{gans}.
+
+\section{Experiments}\label{sec:experiments}
+
+\subsection{Setup}
+
+All experiments are synthetic. They check the mathematics and show the size of the effects. They are not evidence about real workers or real AI models. Unless stated otherwise we use $q=0.1$, 3{,}000 closures, $\delta=0.05$ and 2{,}000 simulated cities.
+
+\subsection{RQ1: Does the limit hold whatever the cheater does?}
+
+Theorem~\ref{thm:worst} and Table~\ref{tab:alpha} answer this for every strategy: the exact worst-case failure probability stays below 5\%. As a check on the code, we also simulate three patterns: \emph{steady} (3\% false), \emph{bursts} (450 honest closures, then 150 with 30\% false, repeated) and \emph{hides} (12\% false, falling to 0.5\% for 100 closures after being caught). The limit is read after every closure.
+
+\begin{table}[t]
+\centering
+\caption{Share of runs in which the limit was wrong at any time, checked after every closure. The allowed rate is 5\%.}
+\label{tab:adapt}
+\begin{tabular}{lrrrrrr}
+\toprule
+& \multicolumn{2}{c}{Perfect auditors} & \multicolumn{4}{c}{Auditors miss 30\%}\\
+\cmidrule(lr){2-3}\cmidrule(l){4-7}
+& & & \multicolumn{2}{c}{ignored} & \multicolumn{2}{c}{allowed for}\\
+\cmidrule(lr){4-5}\cmidrule(l){6-7}
+Pattern & Wrong & Limit & Wrong & Limit & Wrong & Limit\\
+\midrule
+Steady & 2.4\% & 6.9\% & 7.8\% & 5.5\% & 1.5\% & 7.9\% \\
+Bursts & 3.1\% & 13.0\% & 18.4\% & 10.0\% & 2.6\% & 14.4\% \\
+Hides & 2.5\% & 10.7\% & 18.6\% & 9.3\% & 2.4\% & 13.4\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The left part of Table~\ref{tab:adapt} shows that every pattern stays under 5\%. To compare with Theorem~\ref{thm:worst} we repeated the runs with perfect auditors on 20{,}000 cities. The limit was wrong in 1.9\% (steady), 2.5\% (bursts) and 2.6\% (hides) of them, with standard errors of about 0.1 points. The exact values of $\alpha_N$ at the mean number of false closures are 1.9\%, 2.5\% and 2.4\%. The theorem applies to the largest number of false closures a strategy can make, not the mean, so small differences are expected. Figure~\ref{fig:city} shows one run.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.86\linewidth,height=6cm,xmin=0,xmax=3000,ymin=0,ymax=40,
+ xlabel={Closed jobs},ylabel={False closures (\%)},scaled x ticks=false,xtick={0,500,1000,1500,2000,2500,3000},
+ xticklabel style={/pgf/number format/1000 sep={,}},
+ grid=major,grid style={gray!20},legend pos=north east,legend cell align=left,legend style={font=\footnotesize,draw=gray!40}]
+\addplot[cA,thick] table[x=t,y=limit]{data/city.dat};\addlegendentry{95\% limit}
+\addplot[cB,thick,dashed] table[x=t,y=tuned]{data/city.dat};\addlegendentry{Calibrated limit}
+\addplot[black,thick,densely dotted] table[x=t,y=true]{data/city.dat};\addlegendentry{True rate so far (hidden)}
+\end{axis}
+\end{tikzpicture}
+\caption{One simulated city whose false rate jumps from 1\% to 12\% half way. The limit falls while audits are clean and rises again when false closures are caught.}
+\label{fig:city}
+\end{figure}
+
+\medskip
+\noindent\textbf{Answer.} Yes, under Assumption~\ref{as:audit}. The guarantee is proved for all strategies and the simulations agree with it.
+
+\subsection{RQ2: How does it compare with standard limits?}
+
+We compare six upper limits, each read after every 50 closures: a one-sided Clopper--Pearson interval on the audited jobs; the same interval with $\delta$ split over the 60 looks; the martingale limit with a single $\theta=1$; the same with $\delta$ split over five values of $\theta$, as in the first version of our software; the mixture~\eqref{eq:M}; and its calibrated version. The false rate is constant, which is the setting that favours the standard interval.
+
+\begin{table}[t]
+\centering
+\caption{Limits read after every 50 closures. ``Any'' is the share of runs in which the limit was wrong at some look, ``Limit'' the mean limit at the end. The allowed failure rate is 5\%.}
+\label{tab:base}
+\begin{tabular}{lrrrrrr}
+\toprule
+& \multicolumn{2}{c}{1\% false} & \multicolumn{2}{c}{3\% false} & \multicolumn{2}{c}{10\% false}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(l){6-7}
+Method & Any & Limit & Any & Limit & Any & Limit\\
+\midrule
+Standard interval & 2.1\% & 2.5\% & 8.8\% & 5.2\% & 13.8\% & 13.3\% \\
+Standard interval, split over looks & 0.0\% & 4.3\% & 0.1\% & 7.5\% & 0.2\% & 16.6\% \\
+Single $\theta=1$ & 0.0\% & 3.0\% & 2.2\% & 6.1\% & 3.2\% & 16.9\% \\
+Five $\theta$, split & 0.0\% & 3.7\% & 0.9\% & 7.0\% & 1.4\% & 16.3\% \\
+Mixture (ours) & 0.0\% & 3.6\% & 1.9\% & 6.9\% & 1.9\% & 16.3\% \\
+Mixture, calibrated (ours) & 0.1\% & 3.4\% & 2.6\% & 6.7\% & 2.1\% & 16.1\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:base} shows three things. First, the standard interval keeps its promise when read once at the end (it was wrong in 2.6\% and 2.9\% of runs at false rates of 3\% and 10\%) but not when read repeatedly. This is the known problem of repeated significance tests~\cite{armitage,johari}. Second, splitting $\delta$ over looks repairs it but gives a higher limit than ours at every rate tested, and the number of looks must be fixed in advance. Third, a single well-placed $\theta$ beats the mixture at false rates of 1\% and 3\%, and loses at 10\%. Someone who knows the likely range of outcomes can do better than our default. The mixture is a choice for those who do not.
+
+\medskip
+\noindent\textbf{Answer.} It is safer than a standard interval when read repeatedly, and higher. If a result will be read only once, at a planned time, and cheating is steady, the standard interval is tighter and should be preferred.
+
+\subsection{RQ3: What if auditors make mistakes, and how much auditing is needed?}
+
+In the right part of Table~\ref{tab:adapt}, auditors miss 30\% of the false closures they visit, and the limit is told either nothing ($m=0$) or the truth ($m=0.3$). When misses are ignored, the guarantee is lost: the limit fails in up to 18.6\% of runs, while looking \emph{better} than the honest one. An organisation that reports a limit without measuring its auditors is likely to be too optimistic.
+
+Table~\ref{tab:plan} gives the number of closures after which the limit reaches a target, if no false closure is caught. At $q=0.1$ a 5\% limit needs 760 closures, or about 76 audits. Allowing for auditors who miss up to 20\% raises this to 980.
+
+\begin{table}[t]
+\centering
+\caption{Closures needed before the 95\% limit reaches a target, if every audit is clean.}
+\label{tab:plan}
+\begin{tabular}{llrrr}
+\toprule
+Audit rate $q$ & Miss rate $m$ & 5\% limit & 2\% limit & 1\% limit\\
+\midrule
+0.05 & 0 & 1{,}580 & 3{,}950 & 7{,}900\\
+0.05 & 0.2 & 2{,}000 & 5{,}000 & 10{,}000\\
+0.1 & 0 & 760 & 1{,}900 & 3{,}800\\
+0.1 & 0.2 & 980 & 2{,}450 & 4{,}900\\
+0.2 & 0 & 360 & 900 & 1{,}800\\
+0.2 & 0.2 & 460 & 1{,}150 & 2{,}300\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\medskip
+\noindent\textbf{Answer.} Mistakes are harmless to the guarantee if they are allowed for, and break it if they are not. A few hundred to a few thousand closures are enough for useful limits.
+
+\subsection{RQ4: How should proof requests be chosen?}
+
+We draw 1{,}000 random games with four request types and five attacks, with success rates uniform on $[0,1]$. These are not estimates of real attacks. They serve to compare methods.
+
+\begin{table}[t]
+\centering
+\caption{Success of the strongest attack when the mix is built from $n$ staged attempts per cell. ``Too low'' is the share of games in which the promised value was below the true one.}
+\label{tab:samples}
+\begin{tabular}{rrrrrrrrr}
+\toprule
+& \multicolumn{3}{c}{Raw rates} & \multicolumn{3}{c}{Upper limits} & Equal & Single\\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}
+$n$ & Promised & True & Too low & Promised & True & Too low & use & best\\
+\midrule
+10 & 53.9\% & 60.3\% & 83.7\% & 87.1\% & 63.2\% & 0.1\% & 66.6\% & 70.7\% \\
+30 & 53.6\% & 57.3\% & 82.4\% & 75.1\% & 59.2\% & 0.0\% & 66.6\% & 68.7\% \\
+100 & 53.7\% & 55.9\% & 82.1\% & 65.9\% & 56.7\% & 0.0\% & 67.1\% & 67.9\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Raw rates promise too much in more than 80\% of games (Table~\ref{tab:samples}). Upper limits keep the promise but are very cautious with few attempts, and the mix they lead to is slightly worse. A reasonable practice is to stage at least 100 attempts per cell. Both methods beat equal use of all types and the single best type.
+
+Being allowed to ask again undoes this gain. With the optimal mix, the strongest attack succeeds 53.3\% of the time with one draw, 65.8\% with two, 72.2\% with three, 78.6\% with five and 83.6\% with ten. Two draws already remove most of the advantage over equal use.
+
+\medskip
+\noindent\textbf{Answer.} Mix the types, plan with upper limits, and draw the type once per job.
+
+\subsection{RQ5: What is an AI auditor worth, and what if we trust it too much?}\label{sec:rq5}
+
+We use Proposition~\ref{prop:ai} with $q=0.1$ and $m=0$. Table~\ref{tab:aiworth} shows the gain when the sensitivity $\sigma$ is truly guaranteed. Table~\ref{tab:aitrust} shows what happens when it is not. The values in both are exact and use no simulation.
+
+\begin{table}[t]
+\centering
+\caption{Closures needed before the 95\% limit reaches a target, if every audit is clean and an AI auditor is guaranteed to flag a share $\sigma$ of false closures.}
+\label{tab:aiworth}
+\begin{tabular}{rrrrr}
+\toprule
+Sensitivity $\sigma$ & Catch probability $p_{\mathrm{AI}}$ & 5\% limit & 2\% limit & 1\% limit\\
+\midrule
+0\% & 0.10 & 760 & 1{,}900 & 3{,}800\\
+30\% & 0.37 & 180 & 450 & 900\\
+60\% & 0.64 & 80 & 200 & 400\\
+90\% & 0.91 & 20 & 50 & 100\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{Exact probability that the limit has failed within 50 false closures, for a cheater who always cheats. Rows give the sensitivity the limit is told, columns the real one. The allowed value is 5\%. Cells above it are in bold.}
+\label{tab:aitrust}
+\begin{tabular}{lrrrr}
+\toprule
+& \multicolumn{4}{c}{Real sensitivity}\\
+\cmidrule(l){2-5}
+Assumed & 0 & 30\% & 60\% & 90\%\\
+\midrule
+0\% & 1.6\% & $<$0.1\% & $<$0.1\% & $<$0.1\%\\
+30\% & \textbf{96.8\%} & 1.7\% & $<$0.1\% & $<$0.1\%\\
+60\% & \textbf{$>$99.9\%} & \textbf{86.7\%} & 1.5\% & $<$0.1\%\\
+90\% & \textbf{$>$99.9\%} & \textbf{$>$99.9\%} & \textbf{98.2\%} & 1.5\%\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+A dependable AI auditor is very valuable. At $\sigma=0.6$, the 5\% limit is reached after 80 closures instead of 760. The price is a visit to every flagged job, including false alarms, which these counts leave out.
+
+The risk is just as large. Below the diagonal of Table~\ref{tab:aitrust} the limit fails in 87\% of cases or more. If the system assumes 30\% and cheaters have learned to evade the model completely, the failure probability after 50 false closures is 97\%, although the report still says ``95\% confidence''. On and above the diagonal, the guarantee holds. The two kinds of error are therefore not alike: assuming too little costs extra audits, and assuming too much removes the guarantee.
+
+\medskip
+\noindent\textbf{Answer.} An AI auditor that flags 60\% of false closures cuts the closures needed roughly tenfold, but only if that sensitivity holds against people trying to evade it. Without that evidence, use the AI to direct extra visits and set $\sigma=0$ in the limit.
+
+\section{Discussion}\label{sec:discussion}
+
+\subsection{Using AskProof}
+
+\begin{enumerate}
+\item \textbf{Before the period:} fix $q$, $m$ and $\delta$, publish the hash of the key, and stage attacks to choose the request mix.
+\item \textbf{During the period:} let the AI check recordings, send unclear cases to a person, visit every selected job, and count unfinished audits as caught.
+\item \textbf{When reporting:} give the limit together with $q$, $m$ and the number of pending audits. If an AI auditor is used, state $\sigma$ and the evidence for it.
+\item \textbf{After the period:} publish the key, let others check the draws, and use caught cases to improve the request mix and the AI checker.
+\end{enumerate}
+
+\subsection{Limitations}
+
+\begin{itemize}
+\item \textbf{No field data and no AI model.} We have not tested any AI checker or auditor. We have not shown that any proof request resists real attacks, or that people follow the audit protocol. The capture app and the video check do not exist yet.
+\item \textbf{The miss rate is a promise.} The guarantee needs a true bound $m$ that also holds for the false closures a cheater would choose. It can be estimated with second auditors or planted false closures, and it does not cover auditors who are bribed.
+\item \textbf{Timing.} A site can become dirty again after a real clean-up. Audits must happen soon, and such cases need their own label.
+\item \textbf{Fixed rate.} $q$ must stay constant, and jobs cannot be audited more often because they look suspicious. Targeted visits, including those suggested by an AI, are useful. They should stay outside the count unless the conditions of Proposition~\ref{prop:ai} are met.
+\end{itemize}
+
+\subsection{Responsible use}
+
+The limit describes a group of jobs, not a person. It is not evidence against one worker, and it should not be used to cut pay or to punish. An AI checker may fail more often for people with cheap phones, poor light or weak networks, so a failed check should lead to a person, never to an automatic penalty. A worker must be able to decline an unsafe request.
+
+\subsection{What a field test must measure}
+
+We plan (i) staged attacks on at least 100 attempts per request and attack, to fill the table $P$; (ii) double visits to a random share of audits, to estimate $m$; (iii) the pass rate and extra time for honest workers, reported by phone price, light, network and language; (iv) the sensitivity of at least one AI checker on staged fakes made by people who have studied it; and (v) a trial beside the normal process that changes no real decision. If proof requests do not at least halve the success of the strongest attack compared with passive checks, we will report that they were not enough.
+
+\section{Conclusion}\label{sec:conclusion}
+
+A photo cannot show that a job was done, and an AI that looks at the photo cannot settle it either. Secret audits can limit how often both are wrong. We gave a limit that can be read at any time, holds against every cheating strategy, and stays valid when audits are late or imperfect. Its worst case can be computed exactly, because timing does not help the cheater. The limit needs no trust in an AI checker. It can gain a lot from an AI auditor, but only if the auditor's ability is guaranteed against people who try to evade it. What remains open is empirical: whether live proof requests tied to the damaged spot are hard to fake in practice, and how often human and AI auditors are wrong.
+
+\paragraph{Code and data.} Code, tests and the script that produces every number and figure are in the project repository under the Apache 2.0 licence. No personal data were used.
+
+\paragraph{Use of AI tools.} A generative AI assistant was used to write code, develop and check proofs, search the literature and draft the text. The author is responsible for the content.
+
+\paragraph{About the author.} \textbf{Vijay Kumar Deenadhayalan} is the Founder and Chief Executive Officer of Saasta Software \& Services, which he has led since January 2026. The company provides software, cloud and AI services. His work covers digital transformation, enterprise infrastructure, cloud platforms, DevSecOps and Agile delivery, with teams in Asia-Pacific, Europe and the Americas.
+
+Before founding Saasta he held technology and delivery roles in Singapore. He was Agile Delivery Manager at IBM (2022--2024), working on an AWS platform and DevSecOps programme; Senior Technology Manager on contract at BNP Paribas Wealth Management (2018--2021), working on a global transformation programme that included migration from AIX to Linux, cloud adoption and DevOps; and Assistant Vice President at Singapore Post (2016--2018), working on digital transformation, AWS migration, mobile applications and system integration.
+
+He holds a B.E.\ in Electronics and Telecommunication from the University of Madras (1994--1998). His recent training includes \emph{Practical Application of Gen AI for Project Managers} from the Project Management Institute (2025) and the AWS Cloud Quest: Cloud Practitioner badge (2026). He is a member of the AWS User Group.
+
+\begin{thebibliography}{99}\small
+\bibitem{crc} A.~N. Angelopoulos, S.~Bates, A.~Fisch, L.~Lei, and T.~Schuster. Conformal risk control. arXiv:2208.02814, 2022.
+\bibitem{ppi} A.~N. Angelopoulos, S.~Bates, C.~Fannjiang, M.~I. Jordan, and T.~Zrnic. Prediction-powered inference. arXiv:2301.09633, 2023.
+\bibitem{armitage} P.~Armitage, C.~K. McPherson, and B.~C. Rowe. Repeated significance tests on accumulating data. \emph{Journal of the Royal Statistical Society, Series A}, 132(2):235--244, 1969.
+\bibitem{inspection} R.~Avenhaus, B.~von Stengel, and S.~Zamir. Inspection games. In \emph{Handbook of Game Theory with Economic Applications}, volume~3, pages 1947--1987. Elsevier, 2002.
+\bibitem{becker} G.~S. Becker. Crime and punishment: An economic approach. \emph{Journal of Political Economy}, 76(2):169--217, 1968.
+\bibitem{cleanproof} CleanProof. Software repository. \url{https://github.com/lakkarsunanditha14/CleanProof}. Accessed December 2026.
+\bibitem{clopper} C.~J. Clopper and E.~S. Pearson. The use of confidence or fiducial limits illustrated in the case of the binomial. \emph{Biometrika}, 26(4):404--413, 1934.
+\bibitem{das} S.~Das, F.-Y. Yu, and Y.~Zhang. Optimally auditing adversarial agents. arXiv:2604.25085, 2026.
+\bibitem{duflo} E.~Duflo, R.~Hanna, and S.~P. Ryan. Incentives work: Getting teachers to come to school. \emph{American Economic Review}, 102(4):1241--1278, 2012.
+\bibitem{gans} J.~S. Gans and R.~Holden. When does randomized oversight align AI agents that can conceal? arXiv:2609.38262, 2026.
+\bibitem{c2pa} E.~Golaszewski, N.~Krawetz, A.~T. Sherman, E.~Zieglar, et~al. Verifying provenance of digital media: Why the C2PA specifications fall short. arXiv:2604.24890, 2026.
+\bibitem{control} R.~Greenblatt, B.~Shlegeris, K.~Sachan, and F.~Roger. AI control: Improving safety despite intentional subversion. arXiv:2312.06942, 2023.
+\bibitem{howard2020} S.~R. Howard, A.~Ramdas, J.~McAuliffe, and J.~Sekhon. Time-uniform Chernoff bounds via nonnegative supermartingales. \emph{Probability Surveys}, 17:257--317, 2020.
+\bibitem{howard2021} S.~R. Howard, A.~Ramdas, J.~McAuliffe, and J.~Sekhon. Time-uniform, nonparametric, nonasymptotic confidence sequences. \emph{The Annals of Statistics}, 49(2):1055--1080, 2021.
+\bibitem{dailybench} X.~Jiang, H.~Tang, J.~Gao, Z.~Yang, et~al. DailyBench: A unified benchmark for AI-generated and manipulated images from modern generative models. arXiv:2607.24016, 2026.
+\bibitem{johari} R.~Johari, P.~Koomen, L.~Pekelis, and D.~Walsh. Peeking at A/B tests: Why it matters, and what to do about it. In \emph{Proceedings of the 23rd ACM SIGKDD International Conference on Knowledge Discovery and Data Mining}, pages 1517--1525, 2017.
+\bibitem{hmac} H.~Krawczyk, M.~Bellare, and R.~Canetti. HMAC: Keyed-hashing for message authentication. RFC~2104, 1997.
+\bibitem{gotcha} G.~Mittal, C.~Hegde, and N.~Memon. GOTCHA: Real-time video deepfake detection via challenge-response. arXiv:2210.06186, 2022.
+\bibitem{inpx} E.~Nebioglu, E.~Bilgi\c{c}, and A.~Popescu. AI-generated image detectors exploit global artifacts: Evidence from inpainting exchange. arXiv:2602.00192, 2026.
+\bibitem{vonneumann} J.~von Neumann. Zur Theorie der Gesellschaftsspiele. \emph{Mathematische Annalen}, 100(1):295--320, 1928.
+\bibitem{dte2025} H.~Nitnaware. Rural ministry backtracks on digital-first attendance system for MGNREGS workers after `misuse and manipulation' instances. \emph{Down To Earth}, 15 July 2025.
+\bibitem{olken} B.~A. Olken. Monitoring corruption: Evidence from a field experiment in Indonesia. \emph{Journal of Political Economy}, 115(2):200--249, 2007.
+\bibitem{assetops} D.~Patel, S.~Lin, J.~Rayfield, N.~Zhou, et~al. AssetOpsBench: Benchmarking AI agents for task automation in industrial asset operations and maintenance. arXiv:2506.03828, 2025.
+\bibitem{armor} J.~Pita, M.~Jain, F.~Ord\'o\~nez, C.~Portway, M.~Tambe, C.~Western, P.~Paruchuri, and S.~Kraus. Using game theory for Los Angeles airport security. \emph{AI Magazine}, 30(1):43--57, 2009.
+\bibitem{ramdas} A.~Ramdas, P.~Gr\"unwald, V.~Vovk, and G.~Shafer. Game-theoretic statistics and safe anytime-valid inference. \emph{Statistical Science}, 38(4):576--601, 2023.
+\bibitem{robbins} H.~Robbins. Statistical methods related to the law of the iterated logarithm. \emph{The Annals of Mathematical Statistics}, 41(5):1397--1409, 1970.
+\bibitem{ville} J.~Ville. \emph{\'Etude critique de la notion de collectif}. Gauthier-Villars, Paris, 1939.
+\bibitem{betting} I.~Waudby-Smith and A.~Ramdas. Estimating means of bounded random variables by betting. \emph{Journal of the Royal Statistical Society, Series B}, 86(1):1--27, 2024.
+\bibitem{rilacs} I.~Waudby-Smith, P.~B. Stark, and A.~Ramdas. RiLACS: Risk-limiting audits via confidence sequences. In \emph{Electronic Voting (E-Vote-ID 2021)}, Lecture Notes in Computer Science, pages 124--139. Springer, 2021.
+\bibitem{fraudbench} X.~Yan, B.~Chen, J.~Zhang, T.~Wu, et~al. FraudBench: A multimodal benchmark for detecting AI-generated fraudulent refund evidence. arXiv:2605.08820, 2026.
+\bibitem{taubench} S.~Yao, N.~Shinn, P.~Razavi, and K.~Narasimhan. $\tau$-bench: A benchmark for tool-agent-user interaction in real-world domains. arXiv:2406.12045, 2024.
+\bibitem{judge} L.~Zheng, W.-L. Chiang, Y.~Sheng, S.~Zhuang, et~al. Judging LLM-as-a-judge with MT-Bench and Chatbot Arena. arXiv:2306.05685, 2023.
+\end{thebibliography}
+
+\appendix
+\section{Shorter proofs}\label{app:proofs}
+
+\begin{proof}[Proof of Proposition~\ref{prop:lower}]
+Let $n=\lfloor u(0)\rfloor+1$ and consider $n$ false closures in a row, each caught with probability $p$. With probability $(1-p)^n$ none is caught, and then the limit $u(0)<n$ is wrong. So $(1-p)^n\le\delta$, which gives $n\ge\log(1/\delta)/(-\log(1-p))$, and $u(0)\ge n-1$.
+\end{proof}
+
+\begin{proof}[Proof of Proposition~\ref{prop:rates}]
+By the union bound, $P(c,a)\le\hat P(c,a)$ holds for all cells at once with probability at least $1-\delta$. On that event the inequality holds for every distribution, including one that depends on the data.
+\end{proof}
+
+\begin{proof}[Proof of Corollary~\ref{cor:blackbox}]
+The checker influences only which jobs are closed and whether they are false. Both theorems hold for every way of choosing $F_i$ from the past. A checker that changes over time, together with any person or program attacking it, is one such way.
+\end{proof}
+
+\begin{proof}[Proof of Proposition~\ref{prop:ai}]
+Consider a false closure and condition on the past. It is visited if it is drawn, with probability $q$, or if it is not drawn but is flagged. By the independence of flag and draw, the second case has probability at least $(1-q)\sigma$. A visit fails to recognise it with probability at most $m$. The product gives~\eqref{eq:ai}. Condition~\eqref{eq:p} then holds with $p_{\mathrm{AI}}$, and it is the only property of the audits used in the proofs of Theorems~\ref{thm:valid} and~\ref{thm:worst}.
+\end{proof}
+\end{document}

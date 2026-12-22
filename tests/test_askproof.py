@@ -3,9 +3,18 @@ import math
 import numpy as np
 import pytest
 
-from askproof import RequestBook, SecretDraw, false_closure_limit, pass_rate_limits, solve_request_mix, verify_draw
+from askproof import (
+    RequestBook,
+    SecretDraw,
+    calibrated_delta,
+    false_closure_limit,
+    pass_rate_limits,
+    solve_request_mix,
+    verify_draw,
+    worst_case,
+)
 from askproof.bound import THETAS
-from askproof.experiments import closures_needed, small_samples, usual_interval
+from askproof.experiments import closures_needed, redraws, small_samples, usual_interval
 from askproof.simulate import PATTERNS, run
 
 
@@ -34,22 +43,68 @@ def test_limit_is_the_last_count_below_the_threshold(caught, p):
     assert average(most) < 20 <= average(most + 1)
 
 
-def test_exact_chance_of_breaking_the_limit():
-    """No simulation: follow every path when all closures are false, the simplest hard case."""
+def test_worst_case_matches_following_every_path():
     p, jobs = 0.2, 300
-    alive, broken = {0: 1.0}, 0.0
+    alive, broken = {0: 1.0}, []
     for t in range(1, jobs + 1):
         step = {}
         for caught, chance in alive.items():
             for c, w in ((caught, 1 - p), (caught + 1, p)):
                 step[c] = step.get(c, 0.0) + chance * w
-        alive = {}
-        for c, chance in step.items():
-            if false_closure_limit(t, c, p, audits_pending=0) < 1:
-                broken += chance
-            else:
-                alive[c] = chance
-    assert 0 < broken <= 0.05
+        alive = {c: x for c, x in step.items() if false_closure_limit(t, c, p, audits_pending=0) == 1}
+        broken.append(1 - sum(alive.values()))
+    assert worst_case(p, jobs) == pytest.approx(broken)
+
+
+@pytest.mark.parametrize("p", [0.03, 0.1, 0.5, 1.0])
+def test_worst_case_never_passes_delta(p):
+    chance = worst_case(p, 3000)
+    assert np.all(np.diff(chance) >= 0)
+    assert chance[-1] <= 0.05
+
+
+def test_no_strategy_beats_always_cheating():
+    """Try every deterministic strategy over a few closures, by working backwards."""
+    p, delta, jobs = 0.5, 0.5, 14
+
+    def best(t, false, caught):
+        if t == jobs:
+            return 0.0
+        now = false_closure_limit(10**6, caught, p, delta, audits_pending=0) * 10**6
+        if false + 1 > round(now):
+            miss = 1.0
+        else:
+            miss = best(t + 1, false + 1, caught)
+        return max(best(t + 1, false, caught), (1 - p) * miss + p * best(t + 1, false + 1, caught + 1))
+
+    assert 0 < best(0, 0, 0) == pytest.approx(worst_case(p, jobs, delta)[-1])
+
+
+def test_calibrated_delta_is_tighter_and_still_safe():
+    d = calibrated_delta(0.1, 1000)
+    assert d > 0.05
+    assert 0.045 < worst_case(0.1, 1000, d)[-1] <= 0.05
+    assert false_closure_limit(1000, 3, 0.1, d, audits_pending=0) < false_closure_limit(1000, 3, 0.1, audits_pending=0)
+
+
+def test_worst_case_when_detection_is_overstated():
+    assert np.array_equal(worst_case(0.1, 200), worst_case(0.1, 200, assumed_p=0.1))
+    assert worst_case(0.2, 200, assumed_p=0.1)[-1] < worst_case(0.1, 200)[-1]
+    exact = worst_case(0.1, 200, assumed_p=0.2)[-1]
+    caught = np.cumsum(np.random.default_rng(0).random((4000, 200)) < 0.1, axis=1)
+    limits = np.array([false_closure_limit(10**6, c, 0.2, audits_pending=0) * 10**6 for c in range(caught.max() + 1)])
+    assert exact == pytest.approx((np.arange(1, 201) > np.round(limits[caught])).any(axis=1).mean(), abs=0.03)
+    assert exact > 0.05
+
+
+def test_exact_rejects_bad_input():
+    for args in ((0, 10), (1.1, 10), (0.1, 0), (0.1, 10, 1.0)):
+        with pytest.raises(ValueError):
+            worst_case(*args)
+
+
+def test_redraws_help_the_cheater():
+    assert redraws(1, tables=50) < redraws(2, tables=50) < redraws(10, tables=50)
 
 
 def test_missed_audits_raise_the_limit():

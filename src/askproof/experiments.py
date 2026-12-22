@@ -54,6 +54,23 @@ def small_samples(trials: int, tables: int = 1000, requests: int = 4, attacks: i
     return result | {"uniform": float(np.mean(uniform)), "single": float(np.mean(single))}
 
 
+def redraws(draws: int, tables: int = 1000, requests: int = 4, attacks: int = 5, seed: int = 1) -> float:
+    """Mean pass rate of the strongest attack when a worker may see up to `draws` request types.
+
+    The worker keeps a type or draws again, whichever is better for them. Made-up tables.
+    """
+    rng = np.random.default_rng(seed)
+    total = 0.0
+    for _ in range(tables):
+        truth = rng.random((requests, attacks))
+        mix = solve_request_mix(truth).probabilities
+        value = mix @ truth
+        for _ in range(draws - 1):
+            value = mix @ np.maximum(truth, value)
+        total += value.max()
+    return total / tables
+
+
 def closures_needed(target: float, audit_rate: float, miss: float = 0.0) -> int:
     """Closures needed before the limit reaches target, if every audit comes back clean."""
     big = 10**7

@@ -36,6 +36,7 @@ Dashed steps are not built yet.
 | `pass_rate_limits` | Turns a small number of test attacks into safe upper limits |
 | `solve_request_mix` | Picks how often to use each request, so the strongest known attack passes as rarely as possible |
 | `SecretDraw` | Picks jobs for audit in secret. Anyone can check the draw later |
+| `worst_case`, `calibrated_delta` | Exact chance that the best possible cheater breaks the limit, and a tighter limit for a period of known size |
 | `false_closure_limit` | Turns audit results into a limit such as "at most 7% of closures are false". Allows for unfinished audits and auditor mistakes |
 
 **Not built yet:** the capture app, the model that checks the video, and the benchmark. There are no results from real sites. See the [plan](docs/plan.md).
@@ -118,6 +119,7 @@ Cities, contractors and researchers who work on civic complaints, road repair, w
 
 ## Read more
 
+- [Research paper (PDF)](paper/askproof.pdf): the exact worst case, and what changes when AI checks the work
 - [How it works, with the proof](docs/method.md)
 - [Results from simulation](docs/results.md)
 - [Related work](docs/related-work.md)
